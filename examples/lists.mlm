@@ -1,0 +1,10 @@
+(* A cons pattern takes a list apart without changing it. *)
+let rec length (xs : int list) : int =
+  match xs with
+  | [] -> 0
+  | _ :: rest -> 1 + length rest
+in
+let numbers = 2 :: [4; 6] in
+match ("numbers", numbers) with
+| (name, head :: _) -> (name, (head, length numbers))
+| (name, []) -> (name, (0, 0))
