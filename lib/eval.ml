@@ -52,78 +52,84 @@ let binary op lhs rhs =
   | (Eq | Ne), _, _ ->
       let* same = equal lhs rhs in
       Ok (VBool (if op = Eq then same else not same))
-  | (And | Or), VBool _, VBool b -> Ok (VBool b)
   | _ -> fail ("invalid operands for " ^ binop_symbol op)
 
-let rec evaluate budget scope expression =
+let expect_boolean = function
+  | VBool _ as value -> Ok value
+  | _ -> fail "expected a boolean operand"
+
+let rec evaluate budget boolean scope expression =
   if budget = 0 then fail "stack overflow"
-  else evaluate_within_budget budget scope expression
-and evaluate_within_budget budget scope expression =
-  let sub expr = evaluate (budget - 1) scope expr in
+  else evaluate_within_budget budget boolean scope expression
+and evaluate_within_budget budget boolean scope expression =
+  let sub expr = evaluate (budget - 1) false scope expr in
+  let return value = if boolean then expect_boolean value else Ok value in
   match expression with
-  | EInt n -> Ok (VInt n) | EBool b -> Ok (VBool b)
-  | EString s -> Ok (VString s) | EUnit -> Ok VUnit
+  | EInt n -> return (VInt n) | EBool b -> return (VBool b)
+  | EString s -> return (VString s) | EUnit -> return VUnit
   | EVar name ->
       (match Scope.find_opt name scope with
-       | Some value -> Ok value
+       | Some value -> return value
        | None -> fail ("unbound variable " ^ name))
   | EUnop (op, operand) ->
       let* value = sub operand in
       (match op, value with
-       | Neg, VInt n -> Ok (VInt (-n))
-       | Not, VBool b -> Ok (VBool (not b))
+       | Neg, VInt n -> return (VInt (-n))
+       | Not, VBool b -> return (VBool (not b))
        | _ -> fail "invalid unary operand")
-  | EBinop (op, left, right) ->
+  | EBinop ((And | Or as op), left, right) ->
       let* lhs = sub left in
       (match op, lhs with
        | And, VBool false -> Ok (VBool false)
        | Or, VBool true -> Ok (VBool true)
-       | (And | Or), (VInt _ | VString _ | VUnit | VNil | VCons _ | VTuple _
-                    | VClosure _ | VRecClosure _) -> fail "expected a boolean operand"
-       | _ ->
-           let* rhs = sub right in
-           binary op lhs rhs)
+       | _, VBool _ -> evaluate budget true scope right
+       | _ -> fail "expected a boolean operand")
+  | EBinop (op, left, right) ->
+      let* lhs = sub left in
+      let* rhs = sub right in
+      let* result = binary op lhs rhs in
+      return result
   | EIf (condition, yes, no) ->
       let* value = sub condition in
       (match value with
-       | VBool true -> evaluate budget scope yes
-       | VBool false -> evaluate budget scope no
+       | VBool true -> evaluate budget boolean scope yes
+       | VBool false -> evaluate budget boolean scope no
        | _ -> fail "expected a boolean condition")
   | ELet (name, bound, body) ->
       let* value = sub bound in
-      evaluate budget (Scope.add name value scope) body
+      evaluate budget boolean (Scope.add name value scope) body
   | ELetRec (name, param, _, _, body, rest) ->
       let closure = VRecClosure (name, param, body, scope) in
-      evaluate budget (Scope.add name closure scope) rest
-  | EFun (param, _, body) -> Ok (VClosure (param, body, scope))
+      evaluate budget boolean (Scope.add name closure scope) rest
+  | EFun (param, _, body) -> return (VClosure (param, body, scope))
   | EApp (fn, arg) ->
       let* callable = sub fn in
       let* argument = sub arg in
       (match callable with
        | VClosure (param, body, captured) ->
-           evaluate budget (Scope.add param argument captured) body
+           evaluate budget boolean (Scope.add param argument captured) body
        | VRecClosure (name, param, body, captured) ->
            let recursive = Scope.add name callable captured in
-           evaluate budget (Scope.add param argument recursive) body
+           evaluate budget boolean (Scope.add param argument recursive) body
        | _ -> fail "cannot call a non-function")
-  | ENil -> Ok VNil
+  | ENil -> return VNil
   | ECons (head, tail) ->
       let* first = sub head in
       let* rest = sub tail in
       (match rest with
-       | VNil | VCons _ -> Ok (VCons (first, rest))
+       | VNil | VCons _ -> return (VCons (first, rest))
        | _ -> fail "tail of :: must be a list")
   | ETuple (left, right) ->
       let* a = sub left in
       let* b = sub right in
-      Ok (VTuple (a, b))
+      return (VTuple (a, b))
   | EMatch (subject, arms) ->
       let* value = sub subject in
       let rec choose = function
         | [] -> fail "non-exhaustive match"
         | (pattern, body) :: rest ->
             (match matches scope pattern value with
-             | Some arm_scope -> evaluate budget arm_scope body
+             | Some arm_scope -> evaluate budget boolean arm_scope body
              | None -> choose rest)
       in
       choose arms
@@ -131,5 +137,5 @@ and evaluate_within_budget budget scope expression =
 let max_pending_frames = 4096
 
 let eval expression =
-  try evaluate max_pending_frames Scope.empty expression
+  try evaluate max_pending_frames false Scope.empty expression
   with Stack_overflow -> fail "stack overflow"

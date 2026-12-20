@@ -144,6 +144,12 @@ let eval_tests =
     "eval: typed empty list returns []", value "(fun (xs : int list) -> xs) []" "[]";
     "eval: short circuit && and ||",
       value "(false && 1 / 0 = 0, true || 1 / 0 = 0)" "(false, true)";
+    "eval: right-hand && tail call retains the depth budget",
+      value "let rec down (n : int) : bool = n > 0 && down (n - 1) in down 10000" "false";
+    "eval: right-hand || tail call retains the depth budget",
+      value "let rec down (n : int) : bool = n = 0 || down (n - 1) in down 10000" "true";
+    "eval: unchecked AST still requires a boolean right-hand operand", (fun () ->
+      rejected Runtime (Eval.eval (EBinop (And, EBool true, EIf (EBool true, EInt 1, EInt 2)))));
     "eval: only the selected if branch runs", value "if true then 8 else 1 / 0" "8";
     "eval: structural equality and inequality",
       value {| (("a", [1; 2]) = ("a", [1; 2]), [1] <> [2]) |} "(true, true)";

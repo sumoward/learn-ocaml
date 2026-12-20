@@ -52,6 +52,7 @@ The first CI run failed before compiling: `ubuntu-latest` used Ubuntu 26.04,
 where apt reported `Package 'dune' has no installation candidate` and listed
 `ocaml-dune` as its replacement. We switched to `ocaml-dune`, which also
 provides the `dune` binary on the older Ubuntu VM.
+The next GitHub Actions build passed using that package.
 
 Devin Review found that non-tail recursion could exhaust the stack and
 terminate the REPL. We reproduced this on native OCaml 4.13.1: the process
@@ -63,3 +64,11 @@ MiniML runtime error. Regression tests cover both an infinite non-tail call
 and a long tail-recursive countdown. After reporting the error the REPL can
 still read and evaluate the next line. Type checking and the original tests
 could not establish that a well-typed program would stay within host resources.
+
+A follow-up review noticed that the depth budget still charged the right
+operand of `&&` and `||`. Once the left operand decides to evaluate the
+right side, a well-typed Boolean result can be returned as-is. We now
+carry the Boolean requirement into that tail call at the same depth. Deep
+countdowns through both operators reproduce the old error and pass with
+the fix; an unchecked AST test also verifies that the evaluator still
+rejects a non-Boolean result.
