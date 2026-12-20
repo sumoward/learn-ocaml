@@ -30,7 +30,7 @@ libraries. Pick one installation method:
 ```sh
 # Ubuntu / Debian
 sudo apt-get update
-sudo apt-get install -y ocaml dune
+sudo apt-get install -y ocaml ocaml-dune
 
 # macOS with Homebrew
 brew install ocaml dune

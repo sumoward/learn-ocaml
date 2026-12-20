@@ -6,7 +6,7 @@ runner use only the standard library.
 ```sh
 # Ubuntu or Debian
 sudo apt-get update
-sudo apt-get install -y ocaml dune
+sudo apt-get install -y ocaml ocaml-dune
 
 # Or macOS with Homebrew
 brew install ocaml dune

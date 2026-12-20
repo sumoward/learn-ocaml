@@ -132,6 +132,10 @@ let eval_tests =
       value "let x = 5 in let f = fun (y : int) -> x + y in let x = 99 in f 3" "8";
     "eval: curried recursion captures the definition scope",
       value "let base = 2 in let rec f (n : int) : int -> int = fun (x : int) -> if n = 0 then x else f (n - 1) (x + base) in let base = 50 in f 3 4" "10";
+    "eval: unbounded non-tail recursion returns a runtime error",
+      run_error Runtime "let rec loop (n : int) : int = 1 + loop n in loop 0";
+    "eval: tail recursion does not exhaust the evaluation depth budget",
+      value "let rec down (n : int) : int = if n = 0 then n else down (n - 1) in down 10000" "0";
     "eval: list cases, first arm wins",
       value "match [1; 2] with | h :: _ -> h | _ -> 0" "1";
     "eval: unsuccessful pattern bindings do not escape",

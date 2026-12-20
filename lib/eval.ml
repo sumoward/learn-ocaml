@@ -55,7 +55,12 @@ let binary op lhs rhs =
   | (And | Or), VBool _, VBool b -> Ok (VBool b)
   | _ -> fail ("invalid operands for " ^ binop_symbol op)
 
-let rec evaluate scope = function
+let rec evaluate budget scope expression =
+  if budget = 0 then fail "stack overflow"
+  else evaluate_within_budget budget scope expression
+and evaluate_within_budget budget scope expression =
+  let sub expr = evaluate (budget - 1) scope expr in
+  match expression with
   | EInt n -> Ok (VInt n) | EBool b -> Ok (VBool b)
   | EString s -> Ok (VString s) | EUnit -> Ok VUnit
   | EVar name ->
@@ -63,64 +68,68 @@ let rec evaluate scope = function
        | Some value -> Ok value
        | None -> fail ("unbound variable " ^ name))
   | EUnop (op, operand) ->
-      let* value = evaluate scope operand in
+      let* value = sub operand in
       (match op, value with
        | Neg, VInt n -> Ok (VInt (-n))
        | Not, VBool b -> Ok (VBool (not b))
        | _ -> fail "invalid unary operand")
   | EBinop (op, left, right) ->
-      let* lhs = evaluate scope left in
+      let* lhs = sub left in
       (match op, lhs with
        | And, VBool false -> Ok (VBool false)
        | Or, VBool true -> Ok (VBool true)
        | (And | Or), (VInt _ | VString _ | VUnit | VNil | VCons _ | VTuple _
                     | VClosure _ | VRecClosure _) -> fail "expected a boolean operand"
        | _ ->
-           let* rhs = evaluate scope right in
+           let* rhs = sub right in
            binary op lhs rhs)
   | EIf (condition, yes, no) ->
-      let* value = evaluate scope condition in
+      let* value = sub condition in
       (match value with
-       | VBool true -> evaluate scope yes
-       | VBool false -> evaluate scope no
+       | VBool true -> evaluate budget scope yes
+       | VBool false -> evaluate budget scope no
        | _ -> fail "expected a boolean condition")
   | ELet (name, bound, body) ->
-      let* value = evaluate scope bound in
-      evaluate (Scope.add name value scope) body
+      let* value = sub bound in
+      evaluate budget (Scope.add name value scope) body
   | ELetRec (name, param, _, _, body, rest) ->
       let closure = VRecClosure (name, param, body, scope) in
-      evaluate (Scope.add name closure scope) rest
+      evaluate budget (Scope.add name closure scope) rest
   | EFun (param, _, body) -> Ok (VClosure (param, body, scope))
   | EApp (fn, arg) ->
-      let* callable = evaluate scope fn in
-      let* argument = evaluate scope arg in
+      let* callable = sub fn in
+      let* argument = sub arg in
       (match callable with
        | VClosure (param, body, captured) ->
-           evaluate (Scope.add param argument captured) body
+           evaluate budget (Scope.add param argument captured) body
        | VRecClosure (name, param, body, captured) ->
            let recursive = Scope.add name callable captured in
-           evaluate (Scope.add param argument recursive) body
+           evaluate budget (Scope.add param argument recursive) body
        | _ -> fail "cannot call a non-function")
   | ENil -> Ok VNil
   | ECons (head, tail) ->
-      let* first = evaluate scope head in
-      let* rest = evaluate scope tail in
+      let* first = sub head in
+      let* rest = sub tail in
       (match rest with
        | VNil | VCons _ -> Ok (VCons (first, rest))
        | _ -> fail "tail of :: must be a list")
   | ETuple (left, right) ->
-      let* a = evaluate scope left in
-      let* b = evaluate scope right in
+      let* a = sub left in
+      let* b = sub right in
       Ok (VTuple (a, b))
   | EMatch (subject, arms) ->
-      let* value = evaluate scope subject in
+      let* value = sub subject in
       let rec choose = function
         | [] -> fail "non-exhaustive match"
         | (pattern, body) :: rest ->
             (match matches scope pattern value with
-             | Some arm_scope -> evaluate arm_scope body
+             | Some arm_scope -> evaluate budget arm_scope body
              | None -> choose rest)
       in
       choose arms
 
-let eval = evaluate Scope.empty
+let max_pending_frames = 4096
+
+let eval expression =
+  try evaluate max_pending_frames Scope.empty expression
+  with Stack_overflow -> fail "stack overflow"

@@ -48,6 +48,18 @@ version and verify with that version, not just with a newer tool locally.
 
 ## CI and Devin Review
 
-The workflow is configured to build, test, and execute the demo and examples
-on Ubuntu. At the time of this write-up the PR's CI and Devin Review had not
-run. Their actual findings and any fixes will be appended after the PR runs.
+The first CI run failed before compiling: `ubuntu-latest` used Ubuntu 26.04,
+where apt reported `Package 'dune' has no installation candidate` and listed
+`ocaml-dune` as its replacement. We switched to `ocaml-dune`, which also
+provides the `dune` binary on the older Ubuntu VM.
+
+Devin Review found that non-tail recursion could exhaust the stack and
+terminate the REPL. We reproduced this on native OCaml 4.13.1: the process
+received a segmentation fault inside a map insertion's string comparison after
+many nested evaluator frames, rather than raising a catchable exception.
+The evaluator now bounds pending evaluation frames without charging tail
+calls and converts any OCaml `Stack_overflow` at its public boundary to a
+MiniML runtime error. Regression tests cover both an infinite non-tail call
+and a long tail-recursive countdown. After reporting the error the REPL can
+still read and evaluate the next line. Type checking and the original tests
+could not establish that a well-typed program would stay within host resources.
