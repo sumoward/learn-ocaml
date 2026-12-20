@@ -1,0 +1,15 @@
+(* These MiniML functions are monomorphic, but they still accept functions. *)
+let rec map (f : int -> int) : int list -> int list =
+  fun (xs : int list) ->
+    match xs with
+    | [] -> []
+    | head :: tail -> f head :: map f tail
+in
+let rec fold (step : int -> int -> int) : int -> int list -> int =
+  fun (acc : int) -> fun (xs : int list) ->
+    match xs with
+    | [] -> acc
+    | head :: tail -> fold step (step acc head) tail
+in
+let square = fun (n : int) -> n * n in
+fold (fun (acc : int) -> fun (n : int) -> acc + n) 0 (map square [1; 2; 3; 4])

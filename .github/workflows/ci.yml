@@ -1,0 +1,26 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update && sudo apt-get install -y ocaml dune
+      - run: dune build
+      - run: dune runtest
+      - run: dune exec learn_ocaml -- demo
+      - run: |
+          dune exec learn_ocaml -- run examples/factorial.mlm
+          dune exec learn_ocaml -- run examples/lists.mlm
+          dune exec learn_ocaml -- run examples/higher_order.mlm

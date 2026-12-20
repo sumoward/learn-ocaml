@@ -1,0 +1,4 @@
+(test
+ (name test_learn_ocaml)
+ (libraries learn_ocaml)
+ (deps (glob_files ../examples/*.mlm)))
